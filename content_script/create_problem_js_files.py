@@ -20,6 +20,20 @@ def create_default_pathway(tutoring):
     return json.dumps(tutoring, indent=4)
 
 
+def build_image_alt_text_map(image_names, alt_text_value):
+    if type(alt_text_value) != str:
+        return {}
+
+    alt_text_value = alt_text_value.strip()
+    if not alt_text_value:
+        return {}
+
+    if type(image_names) == str:
+        image_names = [image_names] if image_names else []
+
+    return {image_name: alt_text_value for image_name in image_names}
+
+
 def save_images(images, checksums, path, num, old_path):
     if type(images) != str:
         return "", num, ""
@@ -92,18 +106,46 @@ def write_step_json(default_path, problem_name, row, step_count, tutoring, skill
     if isinstance(row.get("Images (space delimited)"), str):
         if not images:
             figure_path = create_fig_dir(path)
-        step_images, images, image_df_str = save_images(row["Images (space delimited)"], row.get("Image Checksum", ""), 
-                                                        figure_path, int(images), old_path)
+        step_images, images, image_df_str = save_images(
+            row["Images (space delimited)"],
+            row.get("Image Checksum", ""),
+            figure_path,
+            int(images),
+            old_path
+        )
+
+    image_alt_text = build_image_alt_text_map(step_images, row.get("Alt Text", ""))
 
     with open(step_reg_json_path, "w", encoding="utf-8") as step_file:
         if variabilization and type(row["Variabilization"]) != float:
-            step_file.write(create_step(problem_name, row['Title'], row["Body Text"], row["Answer"], row["answerType"],
-                                        step_count, row.get("mcChoices", ""), step_images, 
-                                        var_str=row["Variabilization"], latex=latex, verbosity=verbosity))
+            step_file.write(create_step(
+                problem_name,
+                row['Title'],
+                row["Body Text"],
+                row["Answer"],
+                row["answerType"],
+                step_count,
+                row.get("mcChoices", ""),
+                step_images,
+                var_str=row["Variabilization"],
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            ))
         else:
-            step_file.write(create_step(problem_name, row['Title'], row["Body Text"], row["Answer"], row["answerType"],
-                                        step_count, row.get("mcChoices", ""), step_images, 
-                                        latex=latex, verbosity=verbosity))
+            step_file.write(create_step(
+                problem_name,
+                row['Title'],
+                row["Body Text"],
+                row["Answer"],
+                row["answerType"],
+                step_count,
+                row.get("mcChoices", ""),
+                step_images,
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            ))
 
     skills[current_step_name] = problem_skills
 
@@ -116,69 +158,168 @@ def write_subhint_json(row, row_type, current_step_name, current_subhints, oer, 
     if isinstance(row.get("Images (space delimited)"), str):
         if not images:
             figure_path = create_fig_dir(path)
-        hint_images, images, image_df_str = save_images(row["Images (space delimited)"], row.get("Image Checksum", ""), 
-                                                        figure_path, int(images), old_path)
+        hint_images, images, image_df_str = save_images(
+            row["Images (space delimited)"],
+            row.get("Image Checksum", ""),
+            figure_path,
+            int(images),
+            old_path
+        )
+
+    image_alt_text = build_image_alt_text_map(hint_images, row.get("Alt Text", ""))
 
     hint_id = f"{row['Parent']}-{row['HintID']}"
     if row_type == 'hint':
         if variabilization and type(row["Variabilization"]) != float:
-            subhint, subhint_id = create_hint(current_step_name, hint_id, row["Title"],
-                                              row["Body Text"], oer, license, row["Dependency"], hint_images,
-                                              hint_dic=hint_dic, var_str=row["Variabilization"],
-                                              latex=latex, verbosity=verbosity)
+            subhint, subhint_id = create_hint(
+                current_step_name,
+                hint_id,
+                row["Title"],
+                row["Body Text"],
+                oer,
+                license,
+                row["Dependency"],
+                hint_images,
+                hint_dic=hint_dic,
+                var_str=row["Variabilization"],
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            )
         else:
-            subhint, subhint_id = create_hint(current_step_name, hint_id, row["Title"],
-                                              row["Body Text"], oer, license, row["Dependency"], hint_images,
-                                              hint_dic=hint_dic, latex=latex, verbosity=verbosity)
+            subhint, subhint_id = create_hint(
+                current_step_name,
+                hint_id,
+                row["Title"],
+                row["Body Text"],
+                oer,
+                license,
+                row["Dependency"],
+                hint_images,
+                hint_dic=hint_dic,
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            )
     else:
         if variabilization and type(row["Variabilization"]) != float:
-            subhint, subhint_id = create_scaffold(current_step_name, hint_id, row["Title"],
-                                                  row["Body Text"], row["answerType"], row["Answer"],
-                                                  row["mcChoices"], oer, license, row["Dependency"], hint_images,
-                                                  hint_dic=hint_dic, var_str=row["Variabilization"],
-                                                  latex=latex, verbosity=verbosity)
+            subhint, subhint_id = create_scaffold(
+                current_step_name,
+                hint_id,
+                row["Title"],
+                row["Body Text"],
+                row["answerType"],
+                row["Answer"],
+                row["mcChoices"],
+                oer,
+                license,
+                row["Dependency"],
+                hint_images,
+                hint_dic=hint_dic,
+                var_str=row["Variabilization"],
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            )
         else:
-            subhint, subhint_id = create_scaffold(current_step_name, hint_id, row["Title"],
-                                                  row["Body Text"], row["answerType"], row["Answer"],
-                                                  row["mcChoices"], oer, license, row["Dependency"], hint_images,
-                                                  hint_dic=hint_dic, latex=latex, verbosity=verbosity)
+            subhint, subhint_id = create_scaffold(
+                current_step_name,
+                hint_id,
+                row["Title"],
+                row["Body Text"],
+                row["answerType"],
+                row["Answer"],
+                row["mcChoices"],
+                oer,
+                license,
+                row["Dependency"],
+                hint_images,
+                hint_dic=hint_dic,
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=image_alt_text
+            )
 
     hint_dic[row["HintID"]] = subhint_id
     current_subhints.append(subhint)
     tutoring.pop()
 
     if previous_tutor['Row Type'] == 'hint':
+        previous_image_alt_text = build_image_alt_text_map(previous_images, previous_tutor.get("Alt Text", ""))
         if variabilization and type(previous_tutor["Variabilization"]) != float:
-            previous, hint_id = create_hint(current_step_name, previous_tutor["HintID"],
-                                            previous_tutor["Title"], previous_tutor["Body Text"], oer, license, 
-                                            previous_tutor["Dependency"], previous_images,
-                                            subhints=current_subhints, hint_dic=hint_dic,
-                                            var_str=previous_tutor["Variabilization"],
-                                            latex=latex, verbosity=verbosity)
+            previous, hint_id = create_hint(
+                current_step_name,
+                previous_tutor["HintID"],
+                previous_tutor["Title"],
+                previous_tutor["Body Text"],
+                oer,
+                license,
+                previous_tutor["Dependency"],
+                previous_images,
+                subhints=current_subhints,
+                hint_dic=hint_dic,
+                var_str=previous_tutor["Variabilization"],
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=previous_image_alt_text
+            )
         else:
-            previous, hint_id = create_hint(current_step_name, previous_tutor["HintID"],
-                                            previous_tutor["Title"], previous_tutor["Body Text"], oer, license, 
-                                            previous_tutor["Dependency"], previous_images,
-                                            subhints=current_subhints, hint_dic=hint_dic, latex=latex,
-                                            verbosity=verbosity)
+            previous, hint_id = create_hint(
+                current_step_name,
+                previous_tutor["HintID"],
+                previous_tutor["Title"],
+                previous_tutor["Body Text"],
+                oer,
+                license,
+                previous_tutor["Dependency"],
+                previous_images,
+                subhints=current_subhints,
+                hint_dic=hint_dic,
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=previous_image_alt_text
+            )
     else:
+        previous_image_alt_text = build_image_alt_text_map(previous_images, previous_tutor.get("Alt Text", ""))
         if variabilization and type(previous_tutor["Variabilization"]) != float:
-            previous, hint_id = create_scaffold(current_step_name, previous_tutor["HintID"],
-                                                previous_tutor["Title"], previous_tutor["Body Text"],
-                                                previous_tutor["answerType"], previous_tutor["Answer"],
-                                                previous_tutor["mcChoices"], oer, license, 
-                                                previous_tutor["Dependency"], previous_images,
-                                                subhints=current_subhints, hint_dic=hint_dic,
-                                                var_str=previous_tutor["Variabilization"],
-                                                latex=latex, verbosity=verbosity)
+            previous, hint_id = create_scaffold(
+                current_step_name,
+                previous_tutor["HintID"],
+                previous_tutor["Title"],
+                previous_tutor["Body Text"],
+                previous_tutor["answerType"],
+                previous_tutor["Answer"],
+                previous_tutor["mcChoices"],
+                oer,
+                license,
+                previous_tutor["Dependency"],
+                previous_images,
+                subhints=current_subhints,
+                hint_dic=hint_dic,
+                var_str=previous_tutor["Variabilization"],
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=previous_image_alt_text
+            )
         else:
-            previous, hint_id = create_scaffold(current_step_name, previous_tutor["HintID"],
-                                                previous_tutor["Title"], previous_tutor["Body Text"],
-                                                previous_tutor["answerType"], previous_tutor["Answer"],
-                                                previous_tutor["mcChoices"], oer, license, 
-                                                previous_tutor["Dependency"], previous_images,
-                                                subhints=current_subhints, hint_dic=hint_dic,
-                                                latex=latex, verbosity=verbosity)
+            previous, hint_id = create_scaffold(
+                current_step_name,
+                previous_tutor["HintID"],
+                previous_tutor["Title"],
+                previous_tutor["Body Text"],
+                previous_tutor["answerType"],
+                previous_tutor["Answer"],
+                previous_tutor["mcChoices"],
+                oer,
+                license,
+                previous_tutor["Dependency"],
+                previous_images,
+                subhints=current_subhints,
+                hint_dic=hint_dic,
+                latex=latex,
+                verbosity=verbosity,
+                image_alt_text=previous_image_alt_text
+            )
     tutoring.append(previous)
 
     return images, hint_dic, current_subhints, tutoring, figure_path, image_df_str
@@ -190,18 +331,47 @@ def write_hint_json(row, current_step_name, oer, license, tutoring, images, figu
     if isinstance(row.get("Images (space delimited)"), str):
         if not images:
             figure_path = create_fig_dir(path)
-        hint_images, images, image_df_str = save_images(row["Images (space delimited)"], row.get("Image Checksum", ""), 
-                                                        figure_path, int(images), old_path)
+        hint_images, images, image_df_str = save_images(
+            row["Images (space delimited)"],
+            row.get("Image Checksum", ""),
+            figure_path,
+            int(images),
+            old_path
+        )
+
+    image_alt_text = build_image_alt_text_map(hint_images, row.get("Alt Text", ""))
 
     if variabilization and type(row["Variabilization"]) != float:
-        hint, full_id = create_hint(current_step_name, row["HintID"], row["Title"],
-                                    row["Body Text"], oer, license, row["Dependency"], hint_images,
-                                    hint_dic=hint_dic, var_str=row["Variabilization"],
-                                    latex=latex, verbosity=verbosity)
+        hint, full_id = create_hint(
+            current_step_name,
+            row["HintID"],
+            row["Title"],
+            row["Body Text"],
+            oer,
+            license,
+            row["Dependency"],
+            hint_images,
+            hint_dic=hint_dic,
+            var_str=row["Variabilization"],
+            latex=latex,
+            verbosity=verbosity,
+            image_alt_text=image_alt_text
+        )
     else:
-        hint, full_id = create_hint(current_step_name, row["HintID"], row["Title"],
-                                    row["Body Text"], oer, license, row["Dependency"], hint_images,
-                                    hint_dic=hint_dic, latex=latex, verbosity=verbosity)
+        hint, full_id = create_hint(
+            current_step_name,
+            row["HintID"],
+            row["Title"],
+            row["Body Text"],
+            oer,
+            license,
+            row["Dependency"],
+            hint_images,
+            hint_dic=hint_dic,
+            latex=latex,
+            verbosity=verbosity,
+            image_alt_text=image_alt_text
+        )
 
     hint_dic[row["HintID"]] = full_id
     tutoring.append(hint)
@@ -217,20 +387,53 @@ def write_scaffold_json(row, current_step_name, oer, license, tutoring, images, 
     if isinstance(row.get("Images (space delimited)"), str):
         if not images:
             figure_path = create_fig_dir(path)
-        scaff_images, images, image_df_str = save_images(row["Images (space delimited)"], row.get("Image Checksum", ""), 
-                                                         figure_path, int(images), old_path)
+        scaff_images, images, image_df_str = save_images(
+            row["Images (space delimited)"],
+            row.get("Image Checksum", ""),
+            figure_path,
+            int(images),
+            old_path
+        )
+
+    image_alt_text = build_image_alt_text_map(scaff_images, row.get("Alt Text", ""))
 
     if variabilization and type(row["Variabilization"]) != float:
-        scaff, full_id = create_scaffold(current_step_name, row["HintID"], row["Title"],
-                                         row["Body Text"], row["answerType"], row["Answer"],
-                                         row["mcChoices"], oer, license, row["Dependency"], scaff_images,
-                                         hint_dic=hint_dic, var_str=row["Variabilization"],
-                                         latex=latex, verbosity=verbosity)
+        scaff, full_id = create_scaffold(
+            current_step_name,
+            row["HintID"],
+            row["Title"],
+            row["Body Text"],
+            row["answerType"],
+            row["Answer"],
+            row["mcChoices"],
+            oer,
+            license,
+            row["Dependency"],
+            scaff_images,
+            hint_dic=hint_dic,
+            var_str=row["Variabilization"],
+            latex=latex,
+            verbosity=verbosity,
+            image_alt_text=image_alt_text
+        )
     else:
-        scaff, full_id = create_scaffold(current_step_name, row["HintID"], row["Title"],
-                                         row["Body Text"], row["answerType"], row["Answer"],
-                                         row["mcChoices"], oer, license, row["Dependency"], scaff_images,
-                                         hint_dic=hint_dic, latex=latex, verbosity=verbosity)
+        scaff, full_id = create_scaffold(
+            current_step_name,
+            row["HintID"],
+            row["Title"],
+            row["Body Text"],
+            row["answerType"],
+            row["Answer"],
+            row["mcChoices"],
+            oer,
+            license,
+            row["Dependency"],
+            scaff_images,
+            hint_dic=hint_dic,
+            latex=latex,
+            verbosity=verbosity,
+            image_alt_text=image_alt_text
+        )
 
     hint_dic[row["HintID"]] = full_id
     tutoring.append(scaff)
@@ -246,20 +449,45 @@ def write_problem_json(problem_row, problem_name, problem_json_path, course_name
     if isinstance(problem_row.get("Images (space delimited)"), str):
         if not images:
             figure_path = create_fig_dir(path)
-        problem_images, images, image_df_str = save_images(problem_row["Images (space delimited)"], 
-                                                           problem_row.get("Image Checksum", ""), 
-                                                           figure_path, int(images), old_path)
+        problem_images, images, image_df_str = save_images(
+            problem_row["Images (space delimited)"],
+            problem_row.get("Image Checksum", ""),
+            figure_path,
+            int(images),
+            old_path
+        )
+
+    image_alt_text = build_image_alt_text_map(problem_images, problem_row.get("Alt Text", ""))
 
     if variabilization and type(problem_row["Variabilization"]) != float:
-        prob_js = create_problem_json(problem_name, problem_row["Title"], problem_row["Body Text"],
-                                      problem_row["OER src"], problem_row["License"], problem_images,
-                                      var_str=problem_row["Variabilization"], latex=latex,
-                                      verbosity=verbosity, course_name=course_name, sheet_name=sheet_name)
+        prob_js = create_problem_json(
+            problem_name,
+            problem_row["Title"],
+            problem_row["Body Text"],
+            problem_row["OER src"],
+            problem_row["License"],
+            problem_images,
+            var_str=problem_row["Variabilization"],
+            latex=latex,
+            verbosity=verbosity,
+            course_name=course_name,
+            sheet_name=sheet_name,
+            image_alt_text=image_alt_text
+        )
     else:
-        prob_js = create_problem_json(problem_name, problem_row["Title"], problem_row["Body Text"],
-                                      problem_row["OER src"], problem_row["License"], problem_images, 
-                                      latex=latex, verbosity=verbosity, course_name=course_name, 
-                                      sheet_name=sheet_name)
+        prob_js = create_problem_json(
+            problem_name,
+            problem_row["Title"],
+            problem_row["Body Text"],
+            problem_row["OER src"],
+            problem_row["License"],
+            problem_images,
+            latex=latex,
+            verbosity=verbosity,
+            course_name=course_name,
+            sheet_name=sheet_name,
+            image_alt_text=image_alt_text
+        )
 
     with open(problem_json_path, "w", encoding="utf-8") as file:
         file.write(prob_js)
