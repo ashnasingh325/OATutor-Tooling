@@ -16,28 +16,43 @@ def create_variabilization(variabilization):
     if variabilization:
         var_list = variabilization.split("\n")
 
-        def var_str_pair_to_tuple (var_str_pair):
+        def var_str_pair_to_tuple(var_str_pair):
             [var_name, var_value_str] = var_str_pair.split(":")
             var_values = var_value_str.split("|")
             return var_name, var_values
+
         var_dict = dict(map(var_str_pair_to_tuple, var_list))
     else:
         var_dict = {}
     return var_dict
 
 
-def create_problem_json(name,title,body,oer,license,images=[],var_str='',latex=True,verbosity=False,course_name="",sheet_name=""):
+def create_problem_json(
+    name,
+    title,
+    body,
+    oer,
+    license,
+    images=[],
+    var_str='',
+    latex=True,
+    verbosity=False,
+    course_name="",
+    sheet_name="",
+    image_alt_text=None
+):
     if type(body) == float or type(body) == np.float64:
-        body= ""
+        body = ""
+
     for image in images:
         body += "\\n##{0}##".format(image)
+
     if type(title) == float or type(title) == np.float64:
         title = ""
 
     title, title_latex = preprocess_text_to_latex(title, render_latex=latex, verbosity=verbosity)
     body, body_latex = preprocess_text_to_latex(body, render_latex=latex, verbosity=verbosity)
 
-    # TODO: fix "create_variabilization"
     variabilization = create_variabilization(var_str)
 
     problem_dict = {
@@ -50,27 +65,47 @@ def create_problem_json(name,title,body,oer,license,images=[],var_str='',latex=T
         "lesson": sheet_name,
         "courseName": course_name
     }
-    
+
+    if image_alt_text:
+        problem_dict["imageAltText"] = image_alt_text
+
     return json.dumps(problem_dict, indent=4)
 
 
-def create_hint(step, hint_id, title, body, oer, license, dependencies="", images=[], subhints=[], hint_dic={}, var_str='',latex=True,verbosity=False):
+def create_hint(
+    step,
+    hint_id,
+    title,
+    body,
+    oer,
+    license,
+    dependencies="",
+    images=[],
+    subhints=[],
+    hint_dic={},
+    var_str='',
+    latex=True,
+    verbosity=False,
+    image_alt_text=None
+):
     if type(body) == float or type(body) == np.float64:
         body = ""
     if type(title) == float or type(title) == np.float64:
         title = ""
-    
+
     title, title_latex = preprocess_text_to_latex(title, True, render_latex=latex, verbosity=verbosity)
     body, body_latex = preprocess_text_to_latex(body, True, render_latex=latex, verbosity=verbosity)
 
     variabilization = create_variabilization(var_str)
-    
+
     try:
         hint_id = step + "-" + hint_id
     except TypeError:
         raise Exception("Hint ID is missing")
+
     for image in images:
         body += "\\n##{0}##".format(image)
+
     if type(dependencies) == str and dependencies != 'None' and dependencies != '':
         try:
             dependencies = [hint_dic[hint_id] for hint_id in dependencies.split(",")]
@@ -86,7 +121,7 @@ def create_hint(step, hint_id, title, body, oer, license, dependencies="", image
         "title": title,
         "text": body,
         "variabilization": variabilization,
-        "oer": oer, 
+        "oer": oer,
         "license": license
     }
 
@@ -94,6 +129,9 @@ def create_hint(step, hint_id, title, body, oer, license, dependencies="", image
         hint_dict.update({
             "subHints": subhints
         })
+
+    if image_alt_text:
+        hint_dict["imageAltText"] = image_alt_text
 
     return hint_dict, hint_id
 
@@ -116,29 +154,47 @@ def handle_answer_type(answer_type):
         raise Exception('Answer type not correct: ' + answer_type)
 
 
-def create_scaffold(step, hint_id, title, body, answer_type, answer, mc_answers, oer, license, dependencies=0.0, images="", subhints=[], hint_dic={}, var_str="",latex=True,verbosity=False):
+def create_scaffold(
+    step,
+    hint_id,
+    title,
+    body,
+    answer_type,
+    answer,
+    mc_answers,
+    oer,
+    license,
+    dependencies=0.0,
+    images="",
+    subhints=[],
+    hint_dic={},
+    var_str="",
+    latex=True,
+    verbosity=False,
+    image_alt_text=None
+):
     if type(body) == float or type(body) == np.float64:
         body = ""
     if type(title) == float or type(title) == np.float64:
         title = ""
-    
+
     title, title_latex = preprocess_text_to_latex(title, True, render_latex=latex, verbosity=verbosity)
     body, body_latex = preprocess_text_to_latex(body, True, render_latex=latex, verbosity=verbosity)
 
     variabilization = create_variabilization(var_str)
 
-    # getting rid of timestamp format for fractions
     try:
         if answer_type != "sa" and len(answer) > 8 and answer[-8:] == '00:00:00':
             li = re.split('-| ', answer)
             answer = str(int(li[1])) + '/' + str(int(li[2]))
     except TypeError:
         raise Exception("Scaffold answer missing")
-    
+
     try:
         scaffold_id = step + "-" + hint_id
     except TypeError:
         raise Exception("Scaffold ID is missing")
+
     for image in images:
         body += "\\n##{0}##".format(image)
 
@@ -152,16 +208,20 @@ def create_scaffold(step, hint_id, title, body, answer_type, answer, mc_answers,
 
     if answer_type == "mc" and (type(mc_answers) == float or type(mc_answers) == np.float64):
         raise Exception("Scaffold mc question contains no options")
-    
+
     answer_type, problem_type = handle_answer_type(answer_type)
     if answer_type == "arithmetic":
         if "," in answer and not "/mat" in answer:
             raise Exception("Scaffold arithmetic answer contains comma")
         answer = preprocess_text_to_latex(answer, render_latex=latex, verbosity=verbosity)[0]
+
     scaff_ans = [answer]
-    
+
     if type(mc_answers) != float and type(mc_answers) != np.float64:
-        mc_answers = [preprocess_text_to_latex(mc_answer, True, True, render_latex=latex, verbosity=verbosity)[0] for mc_answer in mc_answers.split("|") if mc_answer]
+        mc_answers = [
+            preprocess_text_to_latex(mc_answer, True, True, render_latex=latex, verbosity=verbosity)[0]
+            for mc_answer in mc_answers.split("|") if mc_answer
+        ]
         answer = preprocess_text_to_latex(answer, True, True, render_latex=latex, verbosity=verbosity)[0]
         scaff_ans = [answer]
 
@@ -174,8 +234,8 @@ def create_scaffold(step, hint_id, title, body, answer_type, answer, mc_answers,
         "dependencies": dependencies,
         "title": title,
         "text": body,
-        "variabilization": variabilization, 
-        "oer": oer, 
+        "variabilization": variabilization,
+        "oer": oer,
         "license": license
     }
 
@@ -188,22 +248,38 @@ def create_scaffold(step, hint_id, title, body, answer_type, answer, mc_answers,
             "subHints": subhints
         })
 
+    if image_alt_text:
+        scaff_dict["imageAltText"] = image_alt_text
+
     return scaff_dict, scaffold_id
 
 
-def create_step(name, title, body, answer, answer_type, number, choices="", image="", var_str="",latex=True, verbosity=False):
-    step_id = name + chr(ord('a')+number-1)
+def create_step(
+    name,
+    title,
+    body,
+    answer,
+    answer_type,
+    number,
+    choices="",
+    image="",
+    var_str="",
+    latex=True,
+    verbosity=False,
+    image_alt_text=None
+):
+    step_id = name + chr(ord('a') + number - 1)
+
     if type(body) == float or type(body) == np.float64:
         body = ""
     if type(title) == float or type(title) == np.float64:
         title = ""
-    
+
     title, title_latex = preprocess_text_to_latex(title, render_latex=latex, verbosity=verbosity)
     body, body_latex = preprocess_text_to_latex(body, render_latex=latex, verbosity=verbosity)
 
     variabilization = create_variabilization(var_str)
 
-    # getting rid of timestamp format for fractions
     try:
         if answer_type != "sa" and len(answer) > 8 and answer[-8:] == '00:00:00':
             li = re.split('-| ', answer)
@@ -220,15 +296,19 @@ def create_step(name, title, body, answer, answer_type, number, choices="", imag
 
     for img in image:
         body += "##" + img + "## "
+
     if choices and type(choices) != float:
         choice_list = [choice for choice in choices.split('|') if choice]
         if answer not in choice_list:
             choice_list.append(answer)
             choice_list.sort()
 
-        choices = [preprocess_text_to_latex(mc_answer, True, True, render_latex=latex, verbosity=verbosity)[0] for mc_answer in choice_list]
+        choices = [
+            preprocess_text_to_latex(mc_answer, True, True, render_latex=latex, verbosity=verbosity)[0]
+            for mc_answer in choice_list
+        ]
         answer = preprocess_text_to_latex(answer, True, True, render_latex=latex, verbosity=verbosity)[0]
-    
+
     answer_type, problem_type = handle_answer_type(answer_type)
     if answer_type == "arithmetic":
         if "," in new_answer:
@@ -254,5 +334,8 @@ def create_step(name, title, body, answer, answer_type, number, choices="", imag
         step_dict.update({
             "choices": choices
         })
+
+    if image_alt_text:
+        step_dict["imageAltText"] = image_alt_text
 
     return json.dumps(step_dict, indent=4)
