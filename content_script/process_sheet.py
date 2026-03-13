@@ -37,6 +37,28 @@ try:
 except:
     URL_SPREADSHEET_KEY = ""
 
+def build_image_alt_map(saved_image_names, alt_text_value):
+    """
+    Version 1 behavior:
+    - if Alt Text cell is blank, return {}
+    - if row has one or more saved image filenames and one Alt Text value,
+      apply the same alt text to each saved image in that row
+    """
+    if alt_text_value is None:
+        return {}
+
+    if not isinstance(alt_text_value, str):
+        alt_text_value = str(alt_text_value)
+
+    alt_text_value = alt_text_value.strip()
+    if not alt_text_value:
+        return {}
+
+    if isinstance(saved_image_names, str):
+        saved_image_names = [saved_image_names] if saved_image_names.strip() else []
+
+    return {image_name: alt_text_value for image_name in saved_image_names}
+
 def get_sheet_with_retries(book, sheet_name, retries=5, delay=5):
     attempt = 0
     while attempt < retries:
@@ -97,9 +119,6 @@ def get_all_url(bank_url, is_local):
         url_df = pd.read_excel(bank_url, sheet_name='URLs', engine='openpyxl')
         hash_df = pd.DataFrame(columns=["Sheet Name", "Content Hash", "Changed Sheets"])
 
-    
-    # url_df = url_df[["Book", "URL", "OER", "License", "Editor Sheet", "Editor OER", "Editor License"]]
-
     if "Language" not in url_df.columns:
         url_df["Language"] = "en"
 
@@ -108,7 +127,6 @@ def get_all_url(bank_url, is_local):
     url_df = url_df.astype(str)
     url_df['Language'] = url_df['Language'].replace('', 'en').replace('nan', 'en')
 
-    
     for col in url_df.columns:
         if col != "Language":
             url_df[col] = url_df[col].replace('', 0.0)
@@ -156,7 +174,6 @@ def validate_question(question, variabilization, latex, verbosity, old_path):
         raise Exception("Problem does not have step(s)")
 
     for index, row in question.iterrows():
-        # checks row type
         try:
             if type(row["Row Type"]) == float or type(row["Row Type"]) == np.float64:
                 raise Exception("Row type is missing")
@@ -170,12 +187,16 @@ def validate_question(question, variabilization, latex, verbosity, old_path):
                     raise Exception("{} is \"hint\" but has answer".format(row["HintID"]))
 
                 elif (row_type == 'hint' or row_type == "scaffold") and type(row['Parent']) != float:
-                    scaff_lst, hint_dic = validate_hint_with_parent(row, scaff_lst, row_type, hint_dic, 
-                                            previous_tutor, variabilization, latex, verbosity, old_path)
+                    scaff_lst, hint_dic = validate_hint_with_parent(
+                        row, scaff_lst, row_type, hint_dic,
+                        previous_tutor, variabilization, latex, verbosity, old_path
+                    )
 
                 elif row_type == "hint" or row_type == "scaffold":
-                    previous_tutor, hint_dic = validate_hint_without_parent(row, scaff_lst, row_type, 
-                                                hint_dic, variabilization, latex, verbosity, old_path)
+                    previous_tutor, hint_dic = validate_hint_without_parent(
+                        row, scaff_lst, row_type,
+                        hint_dic, variabilization, latex, verbosity, old_path
+                    )
 
         except Exception as e:
             error_message = error_message + str(e) + '\n'
@@ -184,19 +205,35 @@ def validate_question(question, variabilization, latex, verbosity, old_path):
     problem_images = ""
     if type(problem_row["Images (space delimited)"]) == str:
         validate_image(problem_row["Images (space delimited)"], problem_row["Image Checksum"], old_path)
-    if variabilization and type(problem_row["Variabilization"]) != float:
-        create_problem_json(problem_name, problem_row["Title"], problem_row["Body Text"],
-                            problem_row["OER src"], problem_images,
-                            var_str=problem_row["Variabilization"], latex=latex, verbosity=verbosity)
-    else:
-        create_problem_json(problem_name, problem_row["Title"], problem_row["Body Text"],
-                            problem_row["OER src"], problem_images, latex=latex, verbosity=verbosity)
 
-    return error_message[:-1]  # get rid of the last newline
+    if variabilization and type(problem_row["Variabilization"]) != float:
+        create_problem_json(
+            problem_name,
+            problem_row["Title"],
+            problem_row["Body Text"],
+            problem_row["OER src"],
+            problem_images,
+            var_str=problem_row["Variabilization"],
+            latex=latex,
+            verbosity=verbosity
+        )
+    else:
+        create_problem_json(
+            problem_name,
+            problem_row["Title"],
+            problem_row["Body Text"],
+            problem_row["OER src"],
+            problem_images,
+            latex=latex,
+            verbosity=verbosity
+        )
+
+    return error_message[:-1]
 
 
 def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, verbosity=False, course_name="", mode="full"):
     variabilization = meta = False
+
     if is_local == "online":
         book = get_sheet_online(spreadsheet_key)
         worksheet = get_sheet_with_retries(book, sheet_name)
@@ -206,22 +243,47 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         except:
             print("[{}] data frame not found, returning early".format(sheet_name))
             return None, None, None, {}
+
         if "Problem ID" not in df.columns:
             df["Problem ID"] = ""
         if "Lesson ID" not in df.columns:
             df["Lesson ID"] = ""
         if "Image Checksum" not in df.columns:
             df["Image Checksum"] = ""
-        # Only keep columns we need
+        if "Alt Text" not in df.columns:
+            df["Alt Text"] = ""
+
         variabilization = 'Variabilization' in df.columns
         meta = 'Meta' in df.columns
-        preserved = ["Problem Name", "Row Type", "Title", "Body Text", "Answer", "answerType", "HintID", "Dependency",
-                     "mcChoices", "Images (space delimited)", "Parent", "OER src", "openstax KC", "KC", "Taxonomy", "License", 
-                     "Problem ID", "Lesson ID", "Image Checksum"]
+
+        preserved = [
+            "Problem Name",
+            "Row Type",
+            "Title",
+            "Body Text",
+            "Answer",
+            "answerType",
+            "HintID",
+            "Dependency",
+            "mcChoices",
+            "Images (space delimited)",
+            "Alt Text",
+            "Parent",
+            "OER src",
+            "openstax KC",
+            "KC",
+            "Taxonomy",
+            "License",
+            "Problem ID",
+            "Lesson ID",
+            "Image Checksum",
+        ]
+
         if variabilization:
             preserved.append("Variabilization")
-        if meta: 
+        if meta:
             preserved.append("Meta")
+
         try:
             df = df[preserved]
         except KeyError as e:
@@ -240,45 +302,57 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
                 print('sheetname:', sheet_name, e)
                 time.sleep(40)
             return None, None, None, {}
+
         df = df.astype(str)
         df.replace('', 0.0, inplace=True)
         df.replace(' ', 0.0, inplace=True)
 
-
     elif is_local == "local":
         df = pd.read_excel(spreadsheet_key, sheet_name=sheet_name, engine='openpyxl')
-        
+
         if "Problem ID" not in df.columns:
             df["Problem ID"] = ""
         if "Lesson ID" not in df.columns:
             df["Lesson ID"] = ""
         if "Image Checksum" not in df.columns:
             df["Image Checksum"] = ""
+        if "Alt Text" not in df.columns:
+            df["Alt Text"] = ""
+
         variabilization = 'Variabilization' in df.columns
         meta = 'Meta' in df.columns
+
         try:
             keep = []
             if variabilization and meta:
-                keep = ["Problem Name", "Row Type", "Variabilization", "Title", "Body Text", "Answer", "answerType",
-                         "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Parent", "OER src",
-                         "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum", "Meta"]
-               
+                keep = [
+                    "Problem Name", "Row Type", "Variabilization", "Title", "Body Text", "Answer", "answerType",
+                    "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Alt Text", "Parent", "OER src",
+                    "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum", "Meta"
+                ]
             elif variabilization:
-                keep = ["Problem Name", "Row Type", "Variabilization", "Title", "Body Text", "Answer", "answerType",
-                         "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Parent", "OER src",
-                         "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum"]
+                keep = [
+                    "Problem Name", "Row Type", "Variabilization", "Title", "Body Text", "Answer", "answerType",
+                    "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Alt Text", "Parent", "OER src",
+                    "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum"
+                ]
             elif meta:
-                keep = ["Problem Name", "Row Type", "Title", "Body Text", "Answer", "answerType",
-                         "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Parent", "OER src",
-                         "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum", "Meta"]
+                keep = [
+                    "Problem Name", "Row Type", "Title", "Body Text", "Answer", "answerType",
+                    "HintID", "Dependency", "mcChoices", "Images (space delimited)", "Alt Text", "Parent", "OER src",
+                    "openstax KC", "KC", "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum", "Meta"
+                ]
             else:
-                keep = ["Problem Name", "Row Type", "Title", "Body Text", "Answer", "answerType", "HintID", "Dependency",
-                     "mcChoices", "Images (space delimited)", "Parent", "OER src", "openstax KC", "KC", "Taxonomy", "License", 
-                     "Problem ID", "Lesson ID", "Image Checksum"]
+                keep = [
+                    "Problem Name", "Row Type", "Title", "Body Text", "Answer", "answerType", "HintID", "Dependency",
+                    "mcChoices", "Images (space delimited)", "Alt Text", "Parent", "OER src", "openstax KC", "KC",
+                    "Taxonomy", "License", "Problem ID", "Lesson ID", "Image Checksum"
+                ]
+
             df = df[keep]
 
             with pd.ExcelWriter(spreadsheet_key, engine='openpyxl', mode='a', if_sheet_exists='replace') as writer:
-                df.to_excel(writer, sheet_name=sheet_name, index=False)  # Save changes
+                df.to_excel(writer, sheet_name=sheet_name, index=False)
 
         except KeyError as e:
             print("[{}] error found: {}".format(sheet_name, e))
@@ -304,7 +378,7 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
                 df.replace('nan', '', inplace=True)
                 excel_df = pd.concat([df.drop(columns=df.columns[val_col:]), empty_col, error_df, df[add]], axis=1)
                 excel_df.to_excel(writer, sheet_name=sheet_name, index=False, na_rep='')
-                
+
                 with pd.ExcelWriter(spreadsheet_key, engine='openpyxl', mode='w') as writer:
                     excel_df.to_excel(writer, sheet_name=sheet_name, index=False, na_rep='')
 
@@ -318,10 +392,11 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         df.replace(' ', 0.0, inplace=True)
         df.replace('nan', 0.0, inplace=True)
 
-
     elif is_local != "local" and is_local != "online":
         raise NameError(
-            'Please enter either \'local\' to indicate a locally stored file, or \'online\' to indicate a file stored as a google sheet.')
+            "Please enter either 'local' to indicate a locally stored file, or 'online' to indicate a file stored as a google sheet."
+        )
+
     try:
         df["Problem Name"] = df["Problem Name"].str.replace(r"\s", "", regex=True)
     except AttributeError:
@@ -347,10 +422,12 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         lesson_id = df.at[0, "Lesson ID"]
     except KeyError:
         lesson_id = ""
+
     if type(lesson_id) is pd.Series:
         lesson_id = lesson_id[0]
     if not lesson_id or len(str(lesson_id)) <= 3:
-        lesson_id = generate_id()  # DF sometimes infer float for this col
+        lesson_id = generate_id()
+
     debug_df.at[0, "Lesson ID"] = lesson_id
 
     questions = [x for _, x in df.groupby(df['Problem Name'])]
@@ -359,14 +436,11 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         first_problem_index = min(question.index)
         problem_name = question.iloc[0]['Problem Name']
 
-        # skip empty rows
         if type(problem_name) != str:
             continue
 
-        # copy old content (if exist) into old_path
         old_path = rename_problem_dir(sheet_name, problem_name, default_path, mode=mode)
 
-        # validate all fields that relate to this problem
         try:
             question_error_message = validate_question(question, variabilization, latex, verbosity, old_path)
             if question_error_message:
@@ -374,12 +448,11 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
                 error_df.at[error_row, 'Validator Check'] = question_error_message
                 raise Exception("Error encountered in validator")
         except Exception as e:
-            if str(e) != "Error encountered in validator":  # unknown error
+            if str(e) != "Error encountered in validator":
                 error_row = (df[df['Problem Name'] == problem_name].index)[0]
                 error_df.at[error_row, 'Validator Check'] = str(e)
             continue
 
-        # process problem skill(s)
         try:
             problem_skills = re.split("\||,", question.iloc[0]["openstax KC"])
             problem_skills = ["_".join(skill.lower().split()).replace("-", "_") for skill in problem_skills]
@@ -389,9 +462,8 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
             raise Exception("Problem Skills broken")
 
         problem_name, path, problem_json_path = create_problem_dir(sheet_name, problem_name, default_path, verbosity)
-        step_count = 0 # used for naming steps (first step is a, second is b, etc.)
+        step_count = 0
 
-        # creates debug link from the name of the problem on the first index row of the problem
         debug_df.at[first_problem_index, 'Debug Link'] = debug_platform_template.format(problem_name)
         debug_df.at[first_problem_index, 'Problem ID'] = problem_name
 
@@ -410,19 +482,24 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         skills_unformatted.extend(problem_skills)
 
         for index, row in question.iterrows():
-            # checks row type
             row_type = row['Row Type'].strip().lower()
-            if index != 0:  # Not problem row
+            if index != 0:
                 if row_type == "step":
-                    hint_oer = hint_license = "" # reset hint oer and license for each step
+                    hint_oer = hint_license = ""
                     step_count, current_step_name, tutoring, skills, images, figure_path, default_pathway_json_path, image_df_str = \
-                        write_step_json(default_path, problem_name, row, step_count, tutoring, skills, images, 
-                        figure_path, default_pathway_json_path, path, verbosity, variabilization, latex, problem_skills, old_path)
+                        write_step_json(
+                            default_path, problem_name, row, step_count, tutoring, skills, images,
+                            figure_path, default_pathway_json_path, path, verbosity, variabilization, latex,
+                            problem_skills, old_path
+                        )
 
                 if (row_type == 'hint' or row_type == "scaffold") and type(row['Parent']) != float:
                     images, hint_dic, current_subhints, tutoring, figure_path, image_df_str = \
-                        write_subhint_json(row, row_type, current_step_name, current_subhints, hint_oer, hint_license, tutoring, 
-                                           previous_tutor, previous_images, images, path, figure_path, hint_dic, verbosity, variabilization, latex, old_path)
+                        write_subhint_json(
+                            row, row_type, current_step_name, current_subhints, hint_oer, hint_license, tutoring,
+                            previous_tutor, previous_images, images, path, figure_path, hint_dic, verbosity,
+                            variabilization, latex, old_path
+                        )
 
                 elif row_type == "hint":
                     if type(row["OER src"]) != float and row["OER src"] != "":
@@ -430,29 +507,34 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
                     if type(row["License"]) != float and row["License"] != "":
                         hint_license = row["License"]
                     images, hint_dic, current_subhints, tutoring, previous_tutor, previous_images, figure_path, image_df_str = \
-                        write_hint_json(row, current_step_name, hint_oer, hint_license, tutoring, images, figure_path, path, hint_dic, 
-                        verbosity, variabilization, latex, old_path)
-                
+                        write_hint_json(
+                            row, current_step_name, hint_oer, hint_license, tutoring, images, figure_path, path,
+                            hint_dic, verbosity, variabilization, latex, old_path
+                        )
+
                 elif row_type == "scaffold":
                     if type(row["OER src"]) != float and row["OER src"] != "":
                         hint_oer = row["OER src"]
                     if type(row["License"]) != float and row["License"] != "":
                         hint_license = row["License"]
                     images, hint_dic, current_subhints, tutoring, previous_tutor, previous_images, figure_path, image_df_str = \
-                        write_scaffold_json(row, current_step_name, hint_oer, hint_license, tutoring, images, figure_path, path, hint_dic,
-                                    verbosity, variabilization, latex, old_path)
+                        write_scaffold_json(
+                            row, current_step_name, hint_oer, hint_license, tutoring, images, figure_path, path,
+                            hint_dic, verbosity, variabilization, latex, old_path
+                        )
 
-            # add md5 checksum to image_df
             debug_df.iloc[index, 3] = image_df_str
 
         default_pathway_str = create_default_pathway(tutoring)
         default_pathway_json_file = open(default_pathway_json_path, "w", encoding="utf-8")
         default_pathway_json_file.write(default_pathway_str)
         default_pathway_json_file.close()
-        figure_path, image_df_str = write_problem_json(problem_row, problem_name, problem_json_path, course_name, sheet_name, 
-                                                      images, path, figure_path, verbosity, variabilization, latex, old_path)
-        
-        # add md5 checksum to image_df
+
+        figure_path, image_df_str = write_problem_json(
+            problem_row, problem_name, problem_json_path, course_name, sheet_name,
+            images, path, figure_path, verbosity, variabilization, latex, old_path
+        )
+
         debug_df.iloc[first_problem_index, 3] = image_df_str
 
         if mode != "full" and old_path and os.path.isdir(old_path):
@@ -479,7 +561,6 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
                 except ValueError:
                     continue
 
-    # write error checks to content google sheets
     for col in ['Validator Check']:
         if error_df[col].isnull().values.all():
             error_df.at[0, col] = "No errors found"
@@ -511,7 +592,6 @@ def process_sheet(spreadsheet_key, sheet_name, default_path, is_local, latex, ve
         with pd.ExcelWriter(spreadsheet_key, engine='openpyxl', mode='w') as writer:
             excel_df.to_excel(writer, sheet_name=sheet_name, index=False, na_rep='')
 
-
     for e in error_data:
         print("====")
         print('Sheet name:', e[0])
@@ -528,7 +608,6 @@ def generate_id():
     shortuuid.set_alphabet("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQSRTUVWXYZ1234567890")
     raw_id = shortuuid.encode(uuid.uuid4())
     return raw_id[:8] + "-" + raw_id[8:12] + "-" + raw_id[12:]
-
 
 
 if __name__ == '__main__':
